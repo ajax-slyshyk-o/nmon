@@ -1,0 +1,1426 @@
+27a28
+> 
+30,33c31,32
+< Specific Linux versions: RHEL7 SLES11 SLES12
+< Specific feature: NVIDIA_GPU
+< Bug / missing feature workarounds:
+< 	REREAD - for RHEL3
+---
+> Specific feature: NVIDIA_GPU on Power machine. Not tested on AMD64
+> Historic Bug or / missing feature workarounds:
+36c35
+< Options which should always but switched on:
+---
+> Options which should always but switched on for oldd and small memory servers:
+49c48
+< #define VERSION "16s"	/*17-11-25*/
+---
+> #define VERSION "16t"	/*29-09-2026*/
+86a86
+> WINDOW *padcpumap = NULL;
+101,102c101,102
+< /* for Disk Busy rain style output covering 100's of diskss on one screen */
+< const char disk_busy_map_ch[] =
+---
+> /* for Disk or CPU  Busy rain style output covering 100's of disks / CPUs on one screen */
+> const char busy_map_ch[] =
+279c279
+<     char *arch;
+---
+>    char *arch;
+281,284d280
+< #define ORDER_UNKNOWN 0
+< #define ORDER_LITTLE  1
+< #define ORDER_BIG     2
+<     int order;
+333,342d328
+< 		if (strncmp
+< 		    ("Little Endian", lscpu.byte_order,
+< 		     strlen("Little Endian")) == 0) {
+< 		    lscpu.order = ORDER_LITTLE;
+< 		}
+< 		if (strncmp
+< 		    ("Big Endian", lscpu.byte_order,
+< 		     strlen("Big Endian")) == 0) {
+< 		    lscpu.order = ORDER_BIG;
+< 		}
+411d396
+< int reread = 0;
+413d397
+<     FILE *fp;
+419a404
+>     int opened;	/* indicates the file was there and fopen() worked */
+440a426
+>     FILE *fp;
+445,446c431
+<     if (proc[num].fp == 0) {
+< 	if ((proc[num].fp = fopen(proc[num].filename, "r")) == NULL) {
+---
+>     if ((fp = fopen(proc[num].filename, "r")) == NULL) {
+449c434
+< 	    proc[num].fp = 0;
+---
+> 	    proc[num].opened = 0;
+451d435
+< 	}
+453c437
+<     rewind(proc[num].fp);
+---
+>     proc[num].opened = 1;
+466c450
+< 	size = fread(proc[num].buf, 1, proc[num].size - 1, proc[num].fp);
+---
+> 	size = fread(proc[num].buf, 1, proc[num].size - 1, fp);
+471c455,456
+< 	rewind(proc[num].fp);
+---
+> 	fclose(fp);
+>         fp = fopen(proc[num].filename, "r");
+514,517c499
+<     if (reread) {
+< 	fclose(proc[num].fp);
+< 	proc[num].fp = 0;
+<     }
+---
+>     fclose(fp);
+634a617
+> int show_cpumap = 0;
+647a631
+> int show_loop_disks = 0;
+668d651
+< int show_rrd = 0;
+676,677d658
+< #define RRD if(show_rrd)
+< 
+703,706c684,685
+<     if (show_rrd)
+< 	snprintf(string, 64, "%ld", (long) eon);
+<     else
+< 	snprintf(string, 64, timestamp_string, loop);
+---
+> 
+>     snprintf(string, 64, timestamp_string, loop);
+712,713c691,693
+< char *easy[5] = { "not found", 0, 0, 0, 0 };
+< char *lsb_release[5] = { "not found", 0, 0, 0, 0 };
+---
+> char easy_pretty_name[256];
+> char easy_name[81];
+> char easy_version[81];
+721,725c701,702
+< #if defined(SLES12) || defined(SLES15)
+<     pop = popen("cat /etc/os-release 2>/dev/null", "r");
+< #else
+<     pop = popen("cat /etc/*ease 2>/dev/null", "r");
+< #endif				/* SLES12 */
+---
+>     /* use "cat file" because it could be a symbolic link */
+>     pop = popen("cat /etc/os-release 2>/dev/null", "r"); 
+728c705
+< 	for (i = 0; i < 4; i++) {
+---
+> 	for (i = 0; i < 10; i++) {
+732,745c709,716
+< 	    easy[i] = MALLOC(strlen(tmpstr) + 1);
+< 	    strcpy(easy[i], tmpstr);
+< 	}
+< 	pclose(pop);
+<     }
+<     pop = popen("/usr/bin/lsb_release -idrc 2>/dev/null", "r");
+<     if (pop != NULL) {
+< 	tmpstr[0] = 0;
+< 	for (i = 0; i < 4; i++) {
+< 	    if (fgets(tmpstr, 70, pop) == NULL)
+< 		break;
+< 	    tmpstr[strlen(tmpstr) - 1] = 0;	/* remove newline */
+< 	    lsb_release[i] = MALLOC(strlen(tmpstr) + 1);
+< 	    strcpy(lsb_release[i], tmpstr);
+---
+> 	    if(tmpstr[strlen(tmpstr) -1] == '"') /*remove end of line double quotes */
+> 	        tmpstr[strlen(tmpstr) -1] = 0;
+> 	    if (!strncmp("PRETTY_NAME=", tmpstr, strlen("PRETTY_NAME=") ) )
+> 	        strcpy(easy_pretty_name, &tmpstr[strlen("PRETTY_NAME=")+1]);
+> 	    if (!strncmp("NAME=", tmpstr, strlen("NAME=") ) )
+> 	        strcpy(easy_name, &tmpstr[strlen("NAME=")+1]);
+> 	    if (!strncmp("VERSION=", tmpstr, strlen("VERSION=") ) )
+> 	        strcpy(easy_version, &tmpstr[strlen("VERSION=")+1]);
+748a720,721
+>     if(strlen(easy_pretty_name) == 0) 
+> 	sprintf(easy_pretty_name, "Name=%s Version=%s",easy_name, easy_version);
+752d724
+< 
+1167,1172d1138
+< /* XXXXXXX need to test if rewind() worked or not for lparcfg */
+< int lparcfg_reread = 1;
+< /* Reset at end of each interval so LPAR cfg is only read once each interval
+<  * even if proc_lparcfg() is called multiple times
+<  * Note: lparcfg is not read via proc_read() !
+<  */
+1303,1304c1269
+<     static FILE *fp = (FILE *) - 1;
+< /* Only try to read /proc/ppc64/lparcfg once - remember if it's readable */
+---
+>     FILE *fp;
+1308c1273
+<     /* If we already read and processed /proc/lparcfg in this interval - just return */
+---
+> 
+1315,1316c1280
+<     if (fp == (FILE *) - 1) {
+< 	if ((fp = fopen("/proc/ppc64/lparcfg", "r")) == NULL) {
+---
+>     if ((fp = fopen("/proc/ppc64/lparcfg", "r")) == NULL) {
+1318d1281
+< 	    fp = (FILE *) - 1;
+1327c1290
+< 		if (strncmp("IBM_PowerKVM", easy[1], 12) == 0)
+---
+> 		if (strncmp("IBM_PowerKVM", easy_version, 12) == 0)
+1333d1295
+< 	}
+1341,1345c1303
+<     if (lparcfg_reread) {	/* XXXX  unclear if close+open is necessary   - unfortunately this requires version many of Linux on POWER install to test early releases */
+< 	fclose(fp);
+< 	fp = (FILE *) - 1;
+<     } else
+< 	rewind(fp);
+---
+>     fclose(fp);
+1451c1409
+< /* XXXX needs rework to cope to with fairly rare but interesting higher numbers of CPU machines */
+---
+> /* needs rework to cope to with fairly rare but interesting higher numbers of CPU machines */
+1891d1848
+< 	struct tm ts;
+1893,1895c1850,1865
+< 	sscanf(&proc[P_STAT].line[btime_line][0], "btime %lld", &boottime);
+< 	ts = *localtime((time_t *)&boottime);
+< 	strftime (boottime_str, 64, "%I:%M %p %d-%b-%Y", &ts);
+---
+> 		sscanf(&proc[P_STAT].line[btime_line][0], "btime %lld", &boottime);
+> #ifdef CPU32BIT
+>         {       /* Effects 32 bit Big Endian from 2005 era!!! */
+>                 time_t t;
+>                 t = boottime;
+>                 strftime (boottime_str, 64, "%I:%M %p %d-%b-%Y", localtime(&t));
+>         }
+> #else
+>         {
+>         struct tm ts;
+>         ts = *localtime((time_t *)&boottime);
+>         strftime (boottime_str, 64, "%I:%M %p %d-%b-%Y", &ts);
+>         }
+> 
+> #endif /* CPU32BIT */
+> 
+1936c1906
+<     if (proc[P_NFS].fp != 0) {
+---
+>     if(proc[P_NFS].opened) { /* check the NFS file was found */
+1978c1948
+< 	}
+---
+>         }
+1993c1963
+<     if (proc[P_NFSD].fp != 0) {
+---
+>     if(proc[P_NFSD].opened) { /* check the NFSD file was found */
+2129c2099
+<     static FILE *fp = (FILE *) - 1;
+---
+>     FILE *fp;
+2134,2135c2104
+<     if (fp == (FILE *) - 1) {
+< 	if ((fp = fopen("/proc/diskstats", "r")) == NULL) {
+---
+>     if ((fp = fopen("/proc/diskstats", "r")) == NULL) {
+2140d2108
+< 	}
+2211,2215c2179
+<     if (reread) {
+< 	fclose(fp);
+< 	fp = (FILE *) - 1;
+<     } else
+< 	rewind(fp);
+---
+>     fclose(fp);
+2246c2210
+<     static FILE *fp = (FILE *) - 1;
+---
+>     FILE *fp;
+2251,2252c2215
+<     if (fp == (FILE *) - 1) {
+< 	if ((fp = fopen("/proc/partitions", "r")) == NULL) {
+---
+>     if ((fp = fopen("/proc/partitions", "r")) == NULL) {
+2256d2218
+< 	}
+2312,2316c2274
+<     if (reread) {
+< 	fclose(fp);
+< 	fp = (FILE *) - 1;
+<     } else
+< 	rewind(fp);
+---
+>     fclose(fp);
+2574,2576d2531
+<     if (show_rrd)
+< 	return;
+< 
+3026,3029c2981,2984
+<     printf("\tFull Help Info : %s -h\n\n", progname);
+<     printf("\tOn-screen Stats: %s\n", progname);
+<     printf ("\tData Collection: %s -f [-s <seconds>] [-c <count>] [-t|-T]\n", progname);
+<     printf("\tCapacity Plan  : %s -x\n", progname);
+---
+>     printf("\tFull Help Info : nmon -h\n\n");
+>     printf("\tOn-screen Stats: nmon\n");
+>     printf ("\tData Collection: nmon -f [-s <seconds>] [-c <count>] [-t|-T]\n");
+>     printf("\tCapacity Plan  : nmon -x\n");
+3034,3036c2989,2992
+<     printf ("\t-f            Must be the first option on the line (switches off interactive mode)\n");
+<     printf ("\t              Saves data to a CSV Spreadsheet format .nmon file in the local directory\n");
+<     printf ("\t              Note: -f sets a defaults -s300 -c288    which you can then modify\n");
+---
+>     printf ("\t-f  MUST be the first option on the line\n");
+>     printf ("\t    Switches off interactive mode. Saves data to CSV Spreadsheet format");
+>     printf("\t     in a file name ending .nmon in the local directory\n");
+>     printf ("\t    Note: -f sets a defaults -s300 -c288 - which you can then modify\n");
+3038,3041c2994,2998
+<     printf("\t-s <seconds>  time between data snapshots\n");
+<     printf("\t-c <count>    of snapshots before exiting\n");
+<     printf ("\t-t            Includes Top Processes stats (-T also collects command arguments)\n");
+<     printf ("\t-x            Capacity Planning=15 min snapshots for 1 day. (nmon -ft -s 900 -c 96)\n");
+---
+>     printf("\t-s <seconds> Time between data snapshots\n");
+>     printf("\t-c <count>   Number of snapshots before exiting\n");
+>     printf ("\t-t  Includes Top Processes stats (-T also collects command arguments)\n");
+>     printf ("\t-x  Capacity Planning=15 min snapshots for 1 day.\n");
+>     printf("\t     (Short for the following full command: nmon -ft -s 900 -c 96)\n");
+3051,3052c3008,3010
+<     printf ("\tIt is a workaround for Linux issues, where disks & partitions are mixed up in /proc files\n");
+<     printf ("\t& drive driver developers use bizarre device names, making it tricky to separate them.\n");
+---
+>     printf("\tIt is a workaround for Linux issues, where disks & partitions are mixed\n");
+>     printf("\t   up in /proc files & drive driver developers use bizarre device names,\n");
+>     printf("\t    making it tricky to separate them.\n");
+3054,3058c3012,3017
+<     printf("\t              - On each line: group-name <disks-list>   (space-separated list)\n");
+<     printf("\t              - Example line: database sdb sdc sdd sde\n");
+<     printf("\t              - Up to 64 disk groups, 512 disks per line\n");
+<     printf("\t              - Disk names can appear in more than one group\n");
+<     printf("\t-g auto       - Will generate a file called \"auto\" with just disks from \"lsblk | grep disk\" output\n");
+---
+>     printf("\t      - On each line: group-name <disks-list>   (space-separated list)\n");
+>     printf("\t      - Example line: database sdb sdc sdd sde\n");
+>     printf("\t      - Up to 64 disk groups, 512 disks per line\n");
+>     printf("\t      - Disk names can appear in more than one group\n");
+>     printf("\t-g auto  Will generate a file called \"auto\" with just disks from\n");
+>     printf("\t         \"lsblk | grep disk\" output\n");
+3060c3019
+<     printf("\t For Data Capturei, defining the groups switches on disk group data collection\n");
+---
+>     printf("\t For Data Capture, defining the groups switches on disk group output\n");
+3063,3072c3022,3031
+<     printf("\tNote: Use only one of f, F, R, x, X or z to switch on Data Collection mode\n");
+<     printf("\tNote: Make it the first argument, then use other options to modify the defaults\n");
+<     printf("\tNote: Don't collect data that you don't want - it just makes the files too large\n");
+<     printf("\tNote: Too many snapshots = too much data and crashes Analyser and other tools\n");
+<     printf("\tNote: 500 to 800 snapshots make a good graph on a normal-sized screen\n");
+<     printf("\tRecommended normal minimal options: snapshots every 2 minutes all day: \n");
+<     printf("\t\tSimple capture:      nmon -f  -s 120 -c 720\n");
+<     printf("\t\tWith Top Procs:      nmon -fT -s 120 -c 720\n");
+<     printf("\t\tSet the directory:   nmon -fT -s 120 -c 720 -m /home/nag/nmon\n");
+<     printf("\t\tCapture a busy hour: nmon -fT -s   5 -c 720 -m /home/nag/nmon\n");
+---
+>     printf("\tNote: Use only one of f, F, R, x, X or z for Data Collect mode\n");
+>     printf("\tNote: It MUST the 1st argument. Use other options to modify the defaults\n");
+>     printf("\tNote: Don't collect data that you don't want = makes the files too large\n");
+>     printf("\tNote: Too many snapshots = too much data and crashes nmon Analyser\n");
+>     printf("\tNote: 1000 to 2000 snapshots make a good graph on a normal-sized screen\n");
+>     printf("\tRecommended normal minimal options: snapshots once a minute all day: \n");
+>     printf("\t\tSimple capture:      nmon -f  -s 60 -c 1440\n");
+>     printf("\t\tWith Top Procs:      nmon -fT -s 60 -c 1440\n");
+>     printf("\t\tSet the directory:   nmon -fT -s 60 -c 1440 -m /home/nag/nmon\n");
+>     printf("\t\tCapture a busy hour: nmon -fT -s  5 -c 720 -m /home/nag/nmon\n");
+3081c3040
+<     printf("\t-b            Online only: for black and white mode (switch off colour)\n");
+---
+>     printf("\t-b            Online only: for black & white mode (switch off colour)\n");
+3085,3086c3044,3045
+<     printf("\t              Ignores disks if the system has 100s of disks or the config is odd!\n");
+<     printf("\t-D            Use with -g to add the Disk Wait/Service Time & in-flight stats\n");
+---
+>     printf("\t              Ignores disks if the system has 100s of disks\n");
+>     printf("\t-D            Add the Disk Wait/Service Time & in-flight stats\n");
+3088,3089c3047,3050
+<     printf("\t-g <filename> User Defined Disk Groups (see above) - Data Capture: Generates  BBBG & DG lines\n"); 
+<     printf("\t-g auto       See above, but makes the file \"auto\" for you, if just the disks are like sda etc.\n");
+---
+>     printf("\t-g <filename> User Defined Disk Groups (see above) \n"); 
+>     printf("\t              Works on screen & file capture mode: Adds BBBG & DG lines\n"); 
+>     printf("\t-g auto       See above, but makes the file called \"auto\" for you\n");
+>     printf("\t              Includes the disks like sda etc. but not the partitions\n");
+3091,3094c3052,3057
+<     printf("\t-I <percent>  Set the ignore process & disks busy threshold (default 0.1%%)\n");
+<     printf("\t              Don't save or show proc/disk using less than this percentage\n");
+<     printf("\t-J            Switch-off Journal Filesystem stats collection (can causes issues with automount NFS)\n");
+<     printf("\t-l <dpl>      Disks per line in data capture to avoid spreadsheet width issues. Default 150. EMC=64.\n");
+---
+>     printf("\t-I <percent>  Set ignore process & disks busy threshold (default 0.1%%)\n");
+>     printf("\t              Removes proc/disk data using less than this percentage\n");
+>     printf("\t-J            Switch-off Journal Filesystem stats collection\n");
+>     printf("\t              Note: Can causes issues for automount NFS (hopfully fixed)\n");
+>     printf("\t-l <dpl>      Disks per line in data capture to avoid spreadsheet width\n");
+>     printf("\t              width issues. Default 150. EMC=64.\n");
+3097c3060,3061
+<     printf("\t-M 		Adds MHz stats for each CPU thread. Some POWER8 model CPU cores can be different frequencies\n");
+---
+>     printf("\t-M            Adds MHz stats for each CPU core thread. Some servers\n");
+>     printf("\t              like POWER8 onwards the CPU cores can be different MHz\n");
+3099,3102c3063,3071
+<     printf("\t-p            nmon outputs the PID when it starts. Useful in scripts to capture the PID for a later safe stop.\n");
+<     printf("\t-r <runname>  Use in a benchmark to record the run details for later analysis [default hostname]\n");
+<     printf("\t-R  		Old rrdtool format used by some - may be removed in the future. If you use this email Nigel\n");
+<     printf("\t-s <seconds>  Time between snapshots - with \"-c count\" decides duration of the data capture\n");
+---
+>     printf("\t-O            Include the annoying \"loop\" disks.  Some distros can\n");
+>     printf("\t              have 100s of them, Default is to exclude them.\n");
+>     printf("\t-p            nmon outputs the PID when it starts. Useful in cron or\n"); 
+>     printf("\t              benchmark scripts to capture the PID for a later safe stop\n");
+>     printf("\t-r <runname>  Use in a benchmark to record the run details for later\n");
+>     printf("\t              analysis [default hostname]\n");
+>     printf("\t-R            rrdtool format no longer supported. Option -R ignored\n");
+>     printf("\t-s <seconds>  Time between snapshots use in conjunction with \"-c count\"\n");
+>     printf("\t              seconds times count decides duration of the data capture\n");
+3104,3105c3073,3077
+<     printf("\t-T            As -t plus it saves command line arguments in the User-Arguments (UARG) section\n");
+<     printf("\t-U            Include the Linux 10 CPU utilisation stats (CPUUTIL lines in the file)\n");
+---
+>     printf("\t-T            As -t plus it saves command line arguments in the\n");
+>     printf("\t              User-Arguments (UARG) file section\n");
+>     printf("\t-U            Include the Linux 10 CPU utilisation stats user, user_nice\n");
+>     printf("\t              sys, idle, iowait, irq, softirq, steal, guest, guest_nice");
+>     printf("\t              In the data file look for CPUUTIL lines)\n");
+3107,3108c3079,3083
+<     printf("\t-w digits     Set the number of digits in the timestamps like T0001. Default=4 Allow values 4 to 16\n");
+<     printf("\t-^            Online only: Disk stats KB/s changed to MB/s. A 2nd ^ defaults to GB/s\n");
+---
+>     printf("\t-w digits     Set the number of digits in the timestamps like T0001 ...\n");
+>     printf("\t              Users wanting more then T9999 snapshots\n");
+>     printf("\t              Default=4 digits. This option allow values 4 to 16 digits\n");
+>     printf("\t-^            Online only: Disk stats KB/s changed to MB/s.\n");
+>     printf("\t              And a 2nd ^ defaults to GB/s\n");
+3110,3116c3085,3092
+<     printf("\tTo manually load nmon files into a spreadsheet:\n");
+<     printf("\t\tsort -A *nmon >stats.csv\n");
+<     printf("\t\tTransfer the stats.csv file to your PC\n");
+<     printf ("\t\tStart spreadsheet & then Open with type=comma-separated-value ASCII file\n");
+<     printf("\t\tThis puts every datum in a different cell\n");
+<     printf("\t\tNow select the data of one type (same 1st column) and graph it\n");
+<     printf("\t\tThe nmon Analyser & other tools do not require the file to be sorted.\n");
+---
+>     printf("\tTo manually load nmon' CSV files into a spreadsheet:\n");
+>     printf("\tsort -A *nmon >stats.csv\n");
+>     printf("\tTransfer the stats.csv file to your PC\n");
+>     printf ("\tStart spreadsheet & then Open with type=comma-separated-value\n");
+>     printf ("\tASCII or CSV file type\n"); 
+>     printf("\tThis puts every datum in a different cell\n");
+>     printf("\tNow select the data of one type (same 1st column) and graph it\n");
+>     printf("\tThe nmon Analyser & other tools do not require the file to be sorted.\n");
+3123c3099
+<     printf("\t-z            Like -x but the output saved in /var/perf/tmp assuming root user\n");
+---
+>     printf("\t-z            Like -x but saving to /var/perf/tmp assuming root user\n");
+3127c3103
+<     printf("    Start nmon, then type the letters below to switch on & off particular stats\n");
+---
+>     printf("    Start nmon, then type the letters below to switch on & off stats\n");
+3137c3113,3115
+<     printf("\tC   = CPU Utilisation as above, but concise wide view (up to 192 CPUs)\n");
+---
+>     printf("\tC   = CPU Utilisation toggles concise wide view graphs (max. 256 CPUs)\n");
+>     printf("\t       A second C shows the CPU Heat Map, 1 char per CPU (1000s of CPUs)\n");
+>     printf("\t       A third C toggles these off these new CPU Map graphs\n");
+3139,3141c3117,3120
+<     printf("\tD   = Disk I/O Numbers including Transfers, Average Block Size & Peaks (type: 0 to reset)\n");
+<     printf("\tg   = User Defined Disk Groups            (assumes -g <file> when starting nmon)\n");
+<     printf("\tG   = Change Disk stats (d) to just disks (assumes -g auto   when starting nmon)\n");
+---
+>     printf("\tD   = Disk I/O Numbers including Transfers, Average Block Size & Peaks)\n");
+>     printf("\t\t (type: 0 to reset)\n");
+>     printf("\tg   = User Defined Disk Groups (assumes -g <file> when starting nmon)\n");
+>     printf("\tG   = Change Disk stats (d) to just disks (assumes nmon:-g auto)\n");
+3145c3124
+<     printf("\tk   = Kernel stats Run Queue, context-switch, fork, Load Average & Uptime\n");
+---
+>     printf("\tk   = Kernel stat:Run Queue, context-switch, fork, Load Average & Uptime\n");
+3149c3128
+<     printf("\tM   = MHz for machines with variable frequency 1st=Threads 2nd=Cores 3=Graphs\n");
+---
+>     printf("\tM   = MHz for variable frequency servers 1st=Threads 2nd=Cores 3=Graphs\n");
+3153,3154c3132,3134
+<     printf("\to   = Disk I/O Map (one character per disk). The number is pixels shows how busy the disk is\n");
+<     printf("\t      Particularly good if you have 100's of disks \n");
+---
+>     printf("\to   = Disk I/O Map (one character per disk). The number is pixels\n");
+>     printf("\t\t shows how disk business. Particularly good for 100's of disks \n");
+>     printf("\tO     Toggle on/off the annoying \"loop\" disks\n");
+3162,3163c3142,3144
+<     printf("\tr   = Resources: Machine type, name, cache details & OS version & Distro + LPAR\n");
+<     printf("\tt   = Top Processes: select the data & order 1=Basic, 3=Perf 4=Size 5=I/O=root only\n");
+---
+>     printf("\tr   = Resources: Machine type, name, cache & OS version & Distro + LPAR\n");
+>     printf("\tt   = Top Processes: select the data. The change the sort order using\n");
+>     printf("\t\t 1=Basic  3=Perf (the default)  4=Size  5=I/O=root only\n");
+3165,3166c3146,3147
+<     printf("\tU   = CPU utilisation stats - all 10 Linux stats:\n");
+<     printf("\t      user, user_nice, system, idle, iowait, irq, softirq, steal, guest, guest_nice\n");
+---
+>     printf("\tU   = CPU utilisation stats - all 10 Linux stats: user, user_nice,\n");
+>     printf("\t      system, idle, iowait, irq, softirq, steal, guest, guest_nice\n");
+3206c3187
+<     printf("\t   2) the output of: cd /proc; cat cpuinfo meminfo partitions stat vmstat\n");
+---
+>     printf("\t   2) output of: cd /proc; cat cpuinfo meminfo partitions stat vmstat\n");
+3209,3220c3190,3207
+<     printf("\tf) If box & line characters are letters then check: terminal emulator & $TERM\n");
+<     printf("\tg) External Data Collectors - nmon will execute a command or script at each snapshot time\n");
+<     printf("\t   They must output to a different file which is merge afterwards with the nmon output\n");
+<     printf("\t   Set the following shell variables:\n");
+<     printf("\t    NMON_START  = script to generate CVS Header test line explaining the columns\n");
+<     printf("\t         Generate: TabName,DataDescription,Column_name_and_units,Column_name_and_units ... \n");
+<     printf("\t    NMON_SNAP   = script for each snapshot's data, the parameter is the T0000 snapshot number\n");
+<     printf("\t         Generate: TabName,T00NN,Data,Data,Data ...\n");
+<     printf("\t    NMON_END    = script to clean up or finalise the data\n");
+<     printf("\t    NMON_ONE_IN = call NMON_START less often (if it is heavy in CPU terms)\n");
+<     printf("\t    Once nmon has finished: cat nmon-file data-file >merged-file; ready for Analyser or other tools\n");
+<     printf("\t    The nmon Analyser will automatically do its best to graph the data on a new Tab sheet\n");
+---
+>     printf("\tf) If box & line characters are letters, check:terminal emulator & $TERM\n");
+>     printf("\tg) External Data Collectors - nmon will execute a command or script at\n");
+>     printf("\t    each snapshot time.  The script must output to a different file\n");
+>     printf("\t    which is merge afterwards with the nmon output\n");
+>     printf("\t    Set the following shell variables:\n");
+>     printf("\t    NMON_START script for first line\n");
+>     printf("\t        to generate CVS Header line explaining the columns. Generate:\n");
+>     printf("\t        TabName,DataDescription,Column_name_and_units,Column_names ... \n");
+>     printf("\t    NMON_SNAP script for each snapshot\n");
+>     printf("\t        The parameter to the script is the Tnnnn snapshot number\n");
+>     printf("\t        Generate: TabName,Tnnnn,Data,Data,Data ...\n");
+>     printf("\t    NMON_END script to clean up or finalise the data\n");
+>     printf("\t    NMON_ONE_IN = call NMON_START less often (if heavy in CPU terms)\n");
+>     printf("\t    Once nmon has finished: \n");
+>     printf("\t        cat nmon-file data-file >merged-file\n");
+>     printf("\t        merged-file is ready for Analyser or other tools\n");
+>     printf("\t    The nmon Analyser will automatically do its best to graph the data\n");
+>     printf("\t        on a new Tab sheet. Other graphing tools may need adjusting.\n");
+3224a3212,3220
+>     printf("\n");
+>     printf("More help information on YouTube from Mr nmon\n");
+>     printf(" https://www.youtube.com/@nigelargriffiths \n");
+>     printf("nmon for Linux YouTube Playlist\n");
+>     printf(" https://www.youtube.com/playlist?list=PLKQlFnmiWVyc89mDmaMoouao8CZcTp8YP\n");
+>     printf("nmon Advanced Topics YouTube Playlist\n");
+>     printf(" https://www.youtube.com/playlist?list=PLKQlFnmiWVyc_Dsr-3JTIEuexjdpKc-Bk\n");
+>     printf("nmon for AIX YouTube Playlist\n");
+>     printf(" https://www.youtube.com/playlist?list=PLKQlFnmiWVyf3xWPDB-PxUYibVOcNkbml\n");
+3483,3484c3479,3489
+< 		    FLIP(show_wide);
+< 		    wclear(padwide);
+---
+> 		    if(show_wide ==0 && show_cpumap ==0) {
+> 		        show_wide = 1;
+> 		    } else {
+> 		        if(show_wide ==1 && show_cpumap ==0) {
+> 				show_wide = 0;
+> 				show_cpumap = 1;
+> 			} else {
+> 			    show_wide = 0;
+> 			    show_cpumap = 0;
+> 			}
+> 		    }
+3583a3589,3592
+> 		case 'O':
+> 		    FLIP(show_loop_disks);
+> 		    wclear(paddisk);
+> 		    break;
+3660a3670
+>     show_loop_disks = 0;
+3672c3682
+<     static FILE *fp = (FILE *) - 1;
+---
+>     FILE *fp;
+3678,3679c3688
+<     if (fp == (FILE *) - 1) {
+< 	if ((fp = fopen("/proc/net/dev", "r")) == NULL) {
+---
+>     if ((fp = fopen("/proc/net/dev", "r")) == NULL) {
+3683d3691
+< 	}
+3718,3722c3726
+<     if (reread) {
+< 	fclose(fp);
+< 	fp = (FILE *) - 1;
+<     } else
+< 	rewind(fp);
+---
+>     fclose(fp);
+4028c4032
+< #ifdef DEBUG2
+---
+> #ifdef DEBUG
+4090a4095,4147
+> 
+> 
+> void display_wide( WINDOW * pad, int mincpu, int maxcpu, int cpus, int row) 
+> {
+> int i;
+> int k;
+> int j;
+> int m;
+> int cpu_user;
+> int cpu_sys;
+> int cpu_sum;
+> 
+>     for (i = mincpu,m = 0; i < cpus && i < maxcpu; i++, m++) {
+> 	cpu_user = RAW(user) + RAW(nice);
+> 	cpu_sys = RAW(sys) + RAW(irq) + RAW(softirq);
+> 	    /* + RAW(guest) + RAW(guest_nice); these are in addition of the 100% */
+> 	cpu_sum = cpu_user + cpu_sys;
+> 
+> 	COLOUR wattrset(padwide, COLOR_PAIR(4));	/* blue */
+> 	if (i % 2) {
+> 	    mvwprintw(padwide, row + 5, 6 + m, ".");
+> 	}
+> 	if (cpu_sum >= 80) {
+> 	    COLOUR wattrset(padwide, COLOR_PAIR(1));	/*red */
+> 	} else {
+> 	    if (cpu_sum >= 50) {
+> 		COLOUR wattrset(padwide, COLOR_PAIR(5));	/*magenta */
+> 	    } else {
+> 		if(cpu_sum >= 20) {
+> 			COLOUR wattrset(padwide, COLOR_PAIR(2));	/*green */
+> 		} else {
+> 			COLOUR wattrset(padwide, COLOR_PAIR(0));	/*white */
+> 		}
+> 	    }
+> 	}
+> 	for (j = 1, k = row + 9; j < 10; j++, k--)
+> 	    if (cpu_sum > j * 10.0)
+> 		mvwprintw(padwide, k, 6 + m, "#");
+> 	COLOUR wattrset(padwide, COLOR_PAIR(0));	/* white */
+> 	if (0.1 < cpu_sum && cpu_sum < 5.0)
+> 	    mvwprintw(padwide, row + 9, 6 + m, ".");
+> 	if (5.1 <= cpu_sum && cpu_sum < 10.0)
+> 	    mvwprintw(padwide, row + 9, 6 + m, "o");
+>     }
+> 
+>     if (i >= cpus) { /* mark the filnal column for valid CPUs */
+> 	COLOUR wattrset(padwide, COLOR_PAIR(4));	/* blue */
+> 	for (j = row; j <= row + 9; j++)
+> 	    mvwprintw(padwide, j, 6 + m, "<");
+>     }
+>     COLOUR wattrset(padwide, COLOR_PAIR(0));	/* white */
+> }
+> 
+4137a4195
+>     int cpumap_first_time = 1;
+4266,4267d4323
+<     if (getenv("NMONBUG1") != NULL)
+< 	reread = 1;
+4292c4348
+< #ifdef DEBUG2
+---
+> #ifdef DEBUG
+4300,4302d4355
+< #ifdef REREAD
+<     reread = 1;
+< #endif
+4336c4389
+< 	    getopt(argc, argv, "?abBc:C:Dd:EfF:g:hI:Jl:m:MNpr:Rs:tTUVw:xXz^"))) {
+---
+> 	    getopt(argc, argv, "?abBc:C:Dd:EfF:g:hI:Jl:m:MNOpr:Rs:tTUVw:xXz^"))) {
+4399,4401d4451
+< #ifdef SLES11
+< #define LSBLK_NO_TYPE		/* define this to work around missing --output TYPE feature */
+< #endif				/* SLES11 */
+4428a4479,4481
+> 	case 'O':
+> 	    show_loop_disks = 1;
+> 	    break;
+4446,4450c4499
+< 	    show_rrd = 1;
+< 	    go_background(288, 300);
+< 	    show_aaa = 0;
+< 	    show_para = 0;
+< 	    show_headings = 0;
+---
+> 	    printf("nmon option -R = rrdtool format output. This option is ignored=no suport.\n");
+4637a4687
+> 	padcpumap = newpad(MAXROWS, MAXCOLS);
+4800a4851
+> 
+4823,4824c4874
+< 	if (debug)
+< 	    printf("disks=%d x%sx\n", (char *) disks, p->dk[0].dk_name);
+---
+> 	if (debug) printf("disks=%d x%sx\n", (char *) disks, p->dk[0].dk_name);
+4826c4876
+< 	    for (i = 0; i < disks; i++) {
+---
+> 	for (i = 0; i < disks; i++) {
+4828,4829c4878,4880
+< 		fprintf(fp, "\nDISKBUSY%s,Disk %%Busy %s", dskgrp(i),
+< 			run_name);
+---
+> 		fprintf(fp, "\nDISKBUSY%s,Disk %%Busy %s", dskgrp(i), run_name);
+> 	    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 		continue;
+4834,4835c4885,4887
+< 		fprintf(fp, "\nDISKREAD%s,Disk Read KB/s %s", dskgrp(i),
+< 			run_name);
+---
+> 		fprintf(fp, "\nDISKREAD%s,Disk Read KB/s %s", dskgrp(i), run_name);
+> 	    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 		continue;
+4840,4841c4892,4894
+< 		fprintf(fp, "\nDISKWRITE%s,Disk Write KB/s %s",
+< 			(char *) dskgrp(i), run_name);
+---
+> 		fprintf(fp, "\nDISKWRITE%s,Disk Write KB/s %s", (char *) dskgrp(i), run_name);
+> 	    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 		continue;
+4846,4847c4899,4901
+< 		fprintf(fp, "\nDISKXFER%s,Disk transfers per second %s",
+< 			(char *) dskgrp(i), run_name);
+---
+> 		fprintf(fp, "\nDISKXFER%s,Disk transfers per second %s", (char *) dskgrp(i), run_name);
+> 	    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 		continue;
+4852,4853c4906,4908
+< 		fprintf(fp, "\nDISKBSIZE%s,Disk Block Size %s", dskgrp(i),
+< 			run_name);
+---
+> 		fprintf(fp, "\nDISKBSIZE%s,Disk Block Size %s", dskgrp(i), run_name);
+> 	    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 		continue;
+4859,4860c4914,4916
+< 		    fprintf(fp, "\nDISKREADS%s,Disk Rd/s %s", dskgrp(i),
+< 			    run_name);
+---
+> 		    fprintf(fp, "\nDISKREADS%s,Disk Rd/s %s", dskgrp(i), run_name);
+> 		if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 		    continue;
+4865,4866c4921,4923
+< 		    fprintf(fp, "\nDISKWRITES%s,Disk Wrt/s %s", dskgrp(i),
+< 			    run_name);
+---
+> 		    fprintf(fp, "\nDISKWRITES%s,Disk Wrt/s %s", dskgrp(i), run_name);
+> 		if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 		    continue;
+4907,4910c4964
+< 	linux_bbbp("/etc/release", "/bin/cat /etc/*ease 2>/dev/null",
+< 		   WARNING);
+< 	linux_bbbp("lsb_release", "/usr/bin/lsb_release -a 2>/dev/null",
+< 		   WARNING);
+---
+> 	linux_bbbp("/etc/os-release", "/bin/cat /etc/os-release 2>/dev/null", WARNING);
+4915,4924c4969,4973
+< 	linux_bbbp("/proc/cpuinfo", "/bin/cat /proc/cpuinfo 2>/dev/null",
+< 		   WARNING);
+< 	linux_bbbp("/proc/meminfo", "/bin/cat /proc/meminfo 2>/dev/null",
+< 		   WARNING);
+< 	linux_bbbp("/proc/stat", "/bin/cat /proc/stat 2>/dev/null",
+< 		   WARNING);
+< 	linux_bbbp("/proc/version", "/bin/cat /proc/version 2>/dev/null",
+< 		   WARNING);
+< 	linux_bbbp("/proc/net/dev", "/bin/cat /proc/net/dev 2>/dev/null",
+< 		   WARNING);
+---
+> 	linux_bbbp("/proc/cpuinfo", "/bin/cat /proc/cpuinfo 2>/dev/null", WARNING);
+> 	linux_bbbp("/proc/meminfo", "/bin/cat /proc/meminfo 2>/dev/null", WARNING);
+> 	linux_bbbp("/proc/stat", "/bin/cat /proc/stat 2>/dev/null", WARNING);
+> 	linux_bbbp("/proc/version", "/bin/cat /proc/version 2>/dev/null", WARNING);
+> 	linux_bbbp("/proc/net/dev", "/bin/cat /proc/net/dev 2>/dev/null", WARNING);
+4964d5012
+< 
+5098a5147,5148
+> 		mvwprintw(padwelcome, x + 8, 3, "%s", easy_pretty_name);
+> 
+5102,5110d5151
+< #ifdef RHEL7
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s %s", easy[0], easy[1]);
+< #else
+< #ifdef SLES11
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s", easy[2]);
+< #else
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s", easy[3]);
+< #endif /* SLES11 */
+< #endif /* RHEL7 */
+5120d5160
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s", easy[0]);
+5130d5169
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s", easy[0]);
+5141,5149d5179
+< #ifdef SLES11
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s %s", easy[0], easy[2]);
+< #else
+< #ifdef RHEL7
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s %s", easy[0], easy[1]);
+< #else
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s", easy[3]);
+< #endif /*RHE7*/
+< #endif /*SLES*/
+5176,5185c5206
+< #ifdef SLES11
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s %s", easy[0], easy[2]);
+< #else
+< #ifdef RHEL7
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s %s", easy[0], easy[1]);
+< #else
+< 		    mvwprintw(padwelcome, x + 8, 3, "%s", easy[3]);
+< #endif /*RHEL*/
+< #endif /*SLES*/
+< 
+---
+> 		mvwprintw(padwelcome, x + 8, 3, "OS: %s", easy_pretty_name);
+5197,5217c5218,5222
+< #ifdef RHEL7
+< 		mvwprintw(padwelcome, x + 8, 3, "%s %s", easy[0], easy[1]);
+< #else 
+< #ifdef RHEL6
+< 		mvwprintw(padwelcome, x + 8, 3, "%s", easy[1]);
+< #else
+< #ifdef SLES11
+< 		mvwprintw(padwelcome, x + 8, 3, "%s %s %s", easy[1], easy[2], easy[3]);
+< #else
+< #if defined(UBUNTU14) || defined(UBUNTU15) || defined(UBUNTU16) || defined(UBUNTU17) || defined(UBUNTU18) || defined(UBUNTU19) || defined(UBUNTU20) || defined(UBUNTU21) || defined(UBUNTU22) || defined(UBUNTU23) || defined(UBUNTU24) || defined(UBUNTU25) || defined(UBUNTU26) || defined(UBUNTU27) || defined(UBUNTU28) || defined(UBUNTU29) || defined(UBUNTU30)
+< 		mvwprintw(padwelcome, x + 8, 3, "%s %s %s", easy[0], easy[1], easy[2]);
+< #else
+< 		mvwprintw(padwelcome, x + 8, 3, "%s %s", easy[0], easy[2]);
+< #endif /*UBUNTU */
+< #endif /*SLES11 */
+< #endif /*RHEL6 */
+< #endif /*RHEL7 */
+< 		mvwprintw(padwelcome, x + 9, 3, "Vendor=%s Model=%s", 
+< 			vendor_ptr, model_ptr);
+< 		mvwprintw(padwelcome, x + 10, 3, "MHz=%s bogomips=%s",
+< 			  mhz_ptr, bogo_ptr);
+---
+> 		mvwprintw(padwelcome, x + 8, 3, "Operating System=%s", easy_pretty_name);
+> 		mvwprintw(padwelcome, x + 9, 3, "Vendor=%s", vendor_ptr);
+> 		mvwprintw(padwelcome, x + 9, 28, "Model=%s", model_ptr);
+> 		mvwprintw(padwelcome, x + 10, 3, "MHz=%s", mhz_ptr);
+> 		mvwprintw(padwelcome, x + 10, 28, "bogomips=%s", bogo_ptr);
+5222c5227
+< 		    mvwprintw(padwelcome, x + 11, 20, "PhysicalCores=%d", cores);
+---
+> 		    mvwprintw(padwelcome, x + 11, 28, "PhysicalCores=%d", cores);
+5227c5232
+< 		    mvwprintw(padwelcome, x + 12, 20, "VirtualCPUs =%d", cpus);
+---
+> 		    mvwprintw(padwelcome, x + 12, 28, "VirtualCPUs =%d", cpus);
+5230,5232c5235,5238
+< 		    mvwprintw(padwelcome, x + 10, 42, "lscpu:CPU=%d %s", lscpu.cpus, lscpu.byte_order);
+< 		    mvwprintw(padwelcome, x + 11, 42, "      Sockets=%d Cores=%d Thrds=%d", lscpu.sockets, lscpu.cores, lscpu.threads);
+< 		    mvwprintw(padwelcome, x + 12, 42, "      MHz=%d max=%d min=%d", lscpu.mhz, lscpu.mhz_max, lscpu.mhz_min);
+---
+> 		    mvwprintw(padwelcome, x + 10, 50, "lscpu: CPU=%d  ByteOrder=%s", lscpu.cpus, lscpu.byte_order);
+> 		    mvwprintw(padwelcome, x + 11, 55, ": Sockets=%d  Cores=%d  Thrds=%d", lscpu.sockets, lscpu.cores, lscpu.threads);
+> 		    if(lscpu.mhz || lscpu.mhz_max || lscpu.mhz_min) 
+> 		        mvwprintw(padwelcome, x + 12, 55, ": MHz=%d  CPUmax=%d  CPUmin=%d", lscpu.mhz, lscpu.mhz_max, lscpu.mhz_min);
+5255,5260d5260
+< 
+< 	    if (!show_rrd)
+< 		fprintf(fp, "ZZZZ,%s,%02d:%02d:%02d,%02d-%s-%4d\n", LOOP,
+< 			tim->tm_hour, tim->tm_min, tim->tm_sec,
+< 			tim->tm_mday, month[tim->tm_mon],
+< 			tim->tm_year + 1900);
+5416,5424c5416,5424
+< 	    mvwprintw(padres, 12, 4, "/etc/*ease[1]: %s", easy[0]);
+< 	    mvwprintw(padres, 13, 4, "/etc/*ease[2]: %s", easy[1]);
+< 	    mvwprintw(padres, 14, 4, "/etc/*ease[3]: %s", easy[2]);
+< 	    mvwprintw(padres, 15, 4, "/etc/*ease[4]: %s", easy[3]);
+< 	    COLOUR wattrset(padres, COLOR_PAIR(2));
+< 	    mvwprintw(padres, 16, 4, "lsb_release: %s", lsb_release[0]);
+< 	    mvwprintw(padres, 17, 4, "lsb_release: %s", lsb_release[1]);
+< 	    mvwprintw(padres, 18, 4, "lsb_release: %s", lsb_release[2]);
+< 	    mvwprintw(padres, 19, 4, "lsb_release: %s", lsb_release[3]);
+---
+> 	    mvwprintw(padres, 12, 4, "/etc/os-release pretty_name : %s", easy_pretty_name);
+> 	    mvwprintw(padres, 13, 4, "/etc/os-release name+version: %s + %s", easy_name, easy_version);
+> 	    COLOUR wattrset(padres, COLOR_PAIR(1));
+> 	    mvwprintw(padres, 14, 4, "lscpu: Arch= %s", lscpu.arch);
+> 	    mvwprintw(padres, 15, 4, "lscpu: Model-Name=%s", lscpu.model_name);
+> 	    mvwprintw(padres, 16, 4, "lscpu: ByteOrder= %s", lscpu.byte_order);
+> 	    mvwprintw(padres, 17, 4, "lscpu: CPUs=%d   CPUs_min=%s CPUs_max=%s", lscpu.cpus,  lscpu.cpu_online, lscpu.cpu_offline);
+> 	    mvwprintw(padres, 18, 4, "lscpu: Thread=%d Cores=%d Sockets=%d NUMA-Nodes=%d", lscpu.threads, lscpu.cores, lscpu.sockets, lscpu.numa_nodes);
+> 	    mvwprintw(padres, 19, 4, "lscpu: MHz=%d    MHz_min=%d  MHz_max=%d", lscpu.mhz,  lscpu.mhz_min, lscpu.mhz_max);
+5449c5449
+< 	if (show_smp || show_verbose || show_wide) {
+---
+> 	if (show_smp || show_verbose || show_wide || show_cpumap) {
+5588,5599d5587
+< 
+< 			RRD fprintf(fp,
+< 				    "rrdtool update cpu%02d.rrd %s:%.1f:%.1f:%.1f:%.1f\n",
+< 				    i, LOOP,
+< 				    (double) cpu_user / (double) cpu_sum *
+< 				    100.0,
+< 				    (double) cpu_sys / (double) cpu_sum *
+< 				    100.0,
+< 				    (double) cpu_wait / (double) cpu_sum *
+< 				    100.0,
+< 				    (double) cpu_idle / (double) cpu_sum *
+< 				    100.0);
+5655,5662d5642
+< 		RRD fprintf(fp,
+< 			    "rrdtool update cpu.rrd %s:%.1f:%.1f:%.1f:%.1f%.1f\n",
+< 			    LOOP,
+< 			    (double) cpu_user / (double) cpu_sum * 100.0,
+< 			    (double) cpu_sys / (double) cpu_sum * 100.0,
+< 			    (double) cpu_wait / (double) cpu_sum * 100.0,
+< 			    (double) cpu_idle / (double) cpu_sum * 100.0,
+< 			    (double) cpu_steal / (double) cpu_sum * 100.0);
+5679,5681c5659,5660
+< 	    if (show_wide) {
+< 		if (cursed) {
+< 		    int rows = 0;
+---
+> 	    if (show_wide && cursed) {
+> 		    int rows = 1;
+5693c5672
+< 		    const char wide11[] = " CPU +1--------+10-------+20-------+30-------+40-------+50-------+60--+--0%%";
+---
+> 		    const char wide11[] = " CPU +1--------+10-------+20-------+30-------+40-------+50-------+60-4+--0%%";
+5711,5742c5690
+< 			for (i = 0; i < cpus && i < 64; i++) {
+< 			    cpu_user = RAW(user) + RAW(nice);
+< 			    cpu_sys =
+< 				RAW(sys) + RAW(irq) + RAW(softirq);
+< 				/* + RAW(guest) + RAW(guest_nice); these are in addition to the 100% */
+< 			    cpu_sum = cpu_user + cpu_sys;
+< 			    COLOUR wattrset(padwide, COLOR_PAIR(4));	/* blue */
+< 			    if (i % 2) {
+< 				mvwprintw(padwide, 6, 6 + i, ".");
+< 			    }
+< 			    if (cpu_sum > 75) {
+< 				COLOUR wattrset(padwide, COLOR_PAIR(1));	/*red */
+< 			    } else {
+< 				if (cpu_sum > 50) {
+< 				    COLOUR wattrset(padwide, COLOR_PAIR(5));	/*magenta */
+< 				} else {
+< 				    COLOUR wattrset(padwide, COLOR_PAIR(2));	/*green */
+< 				}
+< 			    }
+< 			    for (j = 1, k = 10; j < 10; j++, k--)
+< 				if (cpu_sum > j * 10.0)
+< 				    mvwprintw(padwide, k, 6 + i, "#");
+< 			    COLOUR wattrset(padwide, COLOR_PAIR(0));	/* white */
+< 			    if (0.1 < cpu_sum && cpu_sum < 5.0)
+< 				mvwprintw(padwide, 10, 6 + i, ".");
+< 			    if (5.1 <= cpu_sum && cpu_sum < 10.0)
+< 				mvwprintw(padwide, 10, 6 + i, "o");
+< 			}
+< 			if (cpus < 64)
+< 			    for (j = 2; j <= 10; j++)
+< 				mvwprintw(padwide, j, 6 + i, "|");
+< 			rows = 12;
+---
+> 			display_wide( padwide, 0, 63, cpus, rows);
+5743a5692
+> 	 	    rows = 12;
+5756c5705
+< 				  " CPU +65---+70-------+80-------+90-------+100------+110------+120-----+--0%%");
+---
+> 				  " CPU +65---+70-------+80-------+90-------+100------+110------+120----8+--0%%");
+5761,5798c5710
+< 			    for (i = 64; i < cpus && i < 128; i++) {
+< 				cpu_user = RAW(user) + RAW(nice);
+< 				cpu_sys =
+< 				    RAW(sys) + RAW(irq) + RAW(softirq);
+< 				    /* + RAW(guest) + RAW(guest_nice); these are in addition to the 100% */
+< 				cpu_sum = cpu_user + cpu_sys;
+< 				COLOUR wattrset(padwide, COLOR_PAIR(4));	/* blue */
+< 				if (i % 2) {
+< 				    mvwprintw(padwide, rows + 5,
+< 					      6 + i - 64, ".");
+< 				}
+< 				if (cpu_sum > 75) {
+< 				    COLOUR wattrset(padwide, COLOR_PAIR(1));	/*red */
+< 				} else {
+< 				    if (cpu_sum > 50) {
+< 					COLOUR wattrset(padwide, COLOR_PAIR(5));	/*magenta */
+< 				    } else {
+< 					COLOUR wattrset(padwide, COLOR_PAIR(2));	/*green */
+< 				    }
+< 				}
+< 				for (j = 1, k = rows + 9; j < 10; j++, k--)
+< 				    if (cpu_sum > j * 10.0)
+< 					mvwprintw(padwide, k, 6 + i - 64,
+< 						  "#");
+< 				COLOUR wattrset(padwide, COLOR_PAIR(0));	/* white */
+< 				if (0.1 < cpu_sum && cpu_sum < 5.0)
+< 				    mvwprintw(padwide, rows + 9,
+< 					      6 + i - 64, ".");
+< 				if (5.1 <= cpu_sum && cpu_sum < 10.0)
+< 				    mvwprintw(padwide, rows + 9,
+< 					      6 + i - 64, "o");
+< 			    }
+< 
+< 			    if (cpus < 128)
+< 				COLOUR wattrset(padwide, COLOR_PAIR(4));	/* blue */
+< 			    for (j = rows; j <= rows + 9; j++)
+< 				mvwprintw(padwide, j, 6 + i - 64, "<");
+< 			    COLOUR wattrset(padwide, COLOR_PAIR(0));	/* white */
+---
+> 			    display_wide( padwide, 64, 127, cpus, rows);
+5819,5856c5731
+< 			    for (i = 128; i < cpus && i < 196; i++) {
+< 				cpu_user = RAW(user) + RAW(nice);
+< 				cpu_sys =
+< 				    RAW(sys) + RAW(irq) + RAW(softirq);
+< 				    /* + RAW(guest) + RAW(guest_nice); these are in addition of the 100% */
+< 				cpu_sum = cpu_user + cpu_sys;
+< 				COLOUR wattrset(padwide, COLOR_PAIR(4));	/* blue */
+< 				if (i % 2) {
+< 				    mvwprintw(padwide, rows + 5,
+< 					      6 + i - 128, ".");
+< 				}
+< 				if (cpu_sum > 75) {
+< 				    COLOUR wattrset(padwide, COLOR_PAIR(1));	/*red */
+< 				} else {
+< 				    if (cpu_sum > 50) {
+< 					COLOUR wattrset(padwide, COLOR_PAIR(5));	/*magenta */
+< 				    } else {
+< 					COLOUR wattrset(padwide, COLOR_PAIR(2));	/*green */
+< 				    }
+< 				}
+< 				for (j = 1, k = rows + 9; j < 10; j++, k--)
+< 				    if (cpu_sum > j * 10.0)
+< 					mvwprintw(padwide, k, 6 + i - 128,
+< 						  "#");
+< 				COLOUR wattrset(padwide, COLOR_PAIR(0));	/* white */
+< 				if (0.1 < cpu_sum && cpu_sum < 5.0)
+< 				    mvwprintw(padwide, rows + 9,
+< 					      6 + i - 128, ".");
+< 				if (5.1 <= cpu_sum && cpu_sum < 10.0)
+< 				    mvwprintw(padwide, rows + 9,
+< 					      6 + i - 128, "o");
+< 			    }
+< 
+< 			    if (cpus < 196)
+< 				COLOUR wattrset(padwide, COLOR_PAIR(4));	/* blue */
+< 			    for (j = rows; j <= rows + 9; j++)
+< 				mvwprintw(padwide, j, 6 + i - 128, "<");
+< 			    COLOUR wattrset(padwide, COLOR_PAIR(0));	/* white */
+---
+> 			    display_wide( padwide, 128, 191, cpus, rows);
+5859a5735,5755
+> 		    if (cpus > 191) {
+> 			mvwprintw(padwide, rows + 0, 0, wide1);
+> 			mvwprintw(padwide, rows + 1, 0, wide2);
+> 			mvwprintw(padwide, rows + 2, 0, wide3);
+> 			mvwprintw(padwide, rows + 3, 0, wide4);
+> 			mvwprintw(padwide, rows + 4, 0, wide5);
+> 			mvwprintw(padwide, rows + 5, 0, wide6);
+> 			mvwprintw(padwide, rows + 6, 0, wide7);
+> 			mvwprintw(padwide, rows + 7, 0, wide8);
+> 			mvwprintw(padwide, rows + 8, 0, wide9);
+> 			mvwprintw(padwide, rows + 9, 0, wide10);
+> 			mvwprintw(padwide, rows + 10, 0,
+> 				  " CPU +193----+200------+210------+220------+230------+240------+250--6+--0%%");
+> 			if (wide_first_time) {
+> 			    mvwprintw(padwide, rows + 3, 7,
+> 				      " Please wait gathering CPU statistics");
+> 			} else {
+> 			    display_wide( padwide, 192, 256, cpus, rows);
+> 			}
+> 			rows = 45;
+> 		    }
+5862c5758,5808
+< 		}
+---
+> 	    }
+> 	    if (show_cpumap) {
+> #define CPUMAPWRAP 64
+> 	        COLOUR wattrset(padcpumap, COLOR_PAIR(0));	/*white */
+> 	        BANNER(padcpumap, "CPU %%Busy Map");
+> 	        if (cpumap_first_time) {
+> 		    cpumap_first_time = 0;
+> 		    mvwprintw(padcpumap, 2, 0, "  Please wait - collecting CPU data");
+> 	        } else {
+> 	            mvwprintw(padcpumap, 1, 0, " Key:");
+> 	            COLOUR wattrset(padcpumap, COLOR_PAIR(1));	/*red */
+> 	            mvwprintw(padcpumap, 1, 7, "@=90%% #=80%%");
+> 		    COLOUR wattrset(padcpumap, COLOR_PAIR(5));	/*magenta */
+> 	            mvwprintw(padcpumap, 1, 20, "X=70%% 6=60%% O=50%%");
+> 		    COLOUR wattrset(padcpumap, COLOR_PAIR(2));	/*green */
+> 	            mvwprintw(padcpumap, 1, 39, "0=40%% o=30%% +=20%%");
+> 		    COLOUR wattrset(padcpumap, COLOR_PAIR(0));	/*white */
+> 	            mvwprintw(padcpumap, 1, 58, "-=10%% .=5%% _=0%%");
+> 	            mvwprintw(padcpumap, 2, 0, " %2d CPUs/line      1         2         3         4         5         6   ", CPUMAPWRAP);
+> 		    mvwprintw(padcpumap, 3, 0, "%4d=CPUs 1234567890123456789012345678901234567890123456789012345678901234", cpus);
+> 		    mvwprintw(padcpumap, 4, 0, "          +--------+---------+---------+---------+---------+---------+---4");
+> 		    for (i = 0; i < cpus; i++) {
+> 		        cpu_user = RAW(user) + RAW(nice);
+> 		        cpu_sys = RAW(sys) + RAW(irq) + RAW(softirq);
+> 			    /* + RAW(guest) + RAW(guest_nice); these are in addition of the 100% */
+> 		        cpu_busy = cpu_user + cpu_sys;
+> 		        /* ensure boundaries */
+> 		        if (cpu_busy < 0)
+> 			    cpu_busy = 0;
+> 		        else if (cpu_busy > 99)
+> 			    cpu_busy = 99;
+> 		        if (cpu_busy >= 80) {
+> 		            COLOUR wattrset(padcpumap, COLOR_PAIR(1));	/*red */
+> 		        } else {
+> 		            if (cpu_busy >= 50) {
+> 			        COLOUR wattrset(padcpumap, COLOR_PAIR(5));	/*magenta */
+> 		            } else {
+> 			        if (cpu_busy >= 20) {
+> 				    COLOUR wattrset(padcpumap, COLOR_PAIR(2));	/*green */
+> 			        } else {
+> 				    COLOUR wattrset(padcpumap, COLOR_PAIR(0));	/*white */
+> 			        }
+> 		            }
+> 		        }
+> 		        mvwprintw(padcpumap, 5 + (int) (i / CPUMAPWRAP),
+> 			      10 + (i % CPUMAPWRAP), "%c", busy_map_ch[(int) cpu_busy]);
+> 	                COLOUR wattrset(padcpumap, COLOR_PAIR(0));	/*white */
+> 		    }
+> 	        }
+> 	        DISPLAY(padcpumap, 6 + cpus / CPUMAPWRAP);
+> 	    }
+5893,5894d5838
+< 
+< 	    }			/* if (cursed) */
+6212d6155
+< 		if (!show_rrd) {
+6215,6216c6158
+< 			fprintf(fp,
+< 				"GPU_UTIL,NVidia GPU Utilisation Percent");
+---
+> 			fprintf(fp, "GPU_UTIL,NVidia GPU Utilisation Percent");
+6220,6221c6162
+< 			fprintf(fp,
+< 				"GPU_MEM,NVidia Memory Utilisation Percent");
+---
+> 			fprintf(fp, "GPU_MEM,NVidia Memory Utilisation Percent");
+6258d6198
+< 		}
+6361,6362c6301
+< 		if (!show_rrd)
+< 		    fprintf(fp, "MHZ,%s", LOOP);
+---
+> 		fprintf(fp, "MHZ,%s", LOOP);
+6370,6371c6309
+< 			if (!show_rrd)
+< 			    fprintf(fp, ",%.0f", mhz);
+---
+> 			fprintf(fp, ",%.0f", mhz);
+6374,6375c6312
+< 		if (!show_rrd)
+< 		    fprintf(fp, "\n");
+---
+> 		fprintf(fp, "\n");
+6458c6395
+< 			  p->mem.bigfree / 1024);
+---
+> 			  p->mem.bigfree / 1024.0);
+6504,6509c6441
+< 		if (show_rrd)
+< 		    str_p =
+< 			"rrdtool update mem.rrd %s:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f\n";
+< 		else
+< 		    str_p =
+< 			"MEM,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f\n";
+---
+> 		str_p = "MEM,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f\n";
+6528d6459
+< 		    if (!show_rrd)
+6548,6549c6479
+< 		if (!show_rrd)
+< 		    fprintf(fp,
+---
+> 		fprintf(fp,
+6724,6734c6654
+< 		if (show_rrd)
+< 		    str_p = "rrdtool update vm.rrd %s"
+< 			":%lld:%lld:%lld:%lld:%lld"
+< 			":%lld:%lld:%lld:%lld:%lld"
+< 			":%lld:%lld:%lld:%lld:%lld"
+< 			":%lld:%lld:%lld:%lld:%lld"
+< 			":%lld:%lld:%lld:%lld:%lld"
+< 			":%lld:%lld:%lld:%lld:%lld"
+< 			":%lld:%lld:%lld:%lld:%lld" ":%lld:%lld\n";
+< 		else
+< 		    str_p = "VM,%s"
+---
+> 		str_p = "VM,%s"
+6894,6898c6814
+< 		if (show_rrd)
+< 		    str_p =                    /*   LOOP    1    2    3    4    5    6    7    8    9 */
+< 			"rrdtool update proc.rrd %s:%.0f:%.0f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%.1f\n";
+< 		else
+< 		    str_p = /*   LOOP    1    2    3    4    5    6    7    8    9 */
+---
+> 		str_p = /*   LOOP    1    2    3    4    5    6    7    8    9 */
+7064c6980
+< 		if (nfs_first_time && !show_rrd) {
+---
+> 		if (nfs_first_time) {
+7107,7109c7023
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update nfscliv2.rrd %s" :
+< 			    "NFSCLIV2,%s", LOOP);
+---
+> 		    fprintf(fp, "NFSCLIV2,%s", LOOP);
+7111,7112c7025
+< 			fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				(double) NFS_DELTA(nfs.v2c[i]));
+---
+> 			fprintf(fp, ",%.1f", (double) NFS_DELTA(nfs.v2c[i]));
+7117,7119c7030
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update nfsvrv2.rrd %s" :
+< 			    "NFSSVRV2,%s", LOOP);
+---
+> 		    fprintf(fp, "NFSSVRV2,%s", LOOP);
+7121,7122c7032
+< 			fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				(double) NFS_DELTA(nfs.v2s[i]));
+---
+> 			fprintf(fp, ",%.1f", (double) NFS_DELTA(nfs.v2s[i]));
+7127,7129c7037
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update nfscliv3.rrd %s" :
+< 			    "NFSCLIV3,%s", LOOP);
+---
+> 		    fprintf(fp, "NFSCLIV3,%s", LOOP);
+7131,7132c7039
+< 			fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				(double) NFS_DELTA(nfs.v3c[i]));
+---
+> 			fprintf(fp, ",%.1f", (double) NFS_DELTA(nfs.v3c[i]));
+7137,7139c7044
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update nfsvrv3.rrd %s" :
+< 			    "NFSSVRV3,%s", LOOP);
+---
+> 		    fprintf(fp, "NFSSVRV3,%s", LOOP);
+7141,7142c7046
+< 			fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				(double) NFS_DELTA(nfs.v3s[i]));
+---
+> 			fprintf(fp, ",%.1f", (double) NFS_DELTA(nfs.v3s[i]));
+7148,7150c7052
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update nfscliv4.rrd %s" :
+< 			    "NFSCLIV4,%s", LOOP);
+---
+> 		    fprintf(fp, "NFSCLIV4,%s", LOOP);
+7152,7153c7054
+< 			fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				(double) NFS_DELTA(nfs.v4c[i]));
+---
+> 			fprintf(fp, ",%.1f", (double) NFS_DELTA(nfs.v4c[i]));
+7158,7160c7059
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update nfsvrv4.rrd %s" :
+< 			    "NFSSVRV4,%s", LOOP);
+---
+> 		    fprintf(fp, "NFSSVRV4,%s", LOOP);
+7162,7163c7061
+< 			fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				(double) NFS_DELTA(nfs.v4s[i]));
+---
+> 			fprintf(fp, ",%.1f", (double) NFS_DELTA(nfs.v4s[i]));
+7260,7262c7158
+< 		fprintf(fp,
+< 			show_rrd ? "rrdtool update net.rrd %s" : "NET,%s",
+< 			LOOP);
+---
+> 		fprintf(fp, "NET,%s", LOOP);
+7264,7265c7160
+< 		    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 			    IFDELTA(if_ibytes) / 1024.0);
+---
+> 		    fprintf(fp, ",%.1f", IFDELTA(if_ibytes) / 1024.0);
+7268,7269c7163
+< 		    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 			    IFDELTA(if_obytes) / 1024.0);
+---
+> 		    fprintf(fp, ",%.1f", IFDELTA(if_obytes) / 1024.0);
+7272,7274c7166
+< 		fprintf(fp,
+< 			show_rrd ? "rrdtool update netpacket.rrd %s" :
+< 			"NETPACKET,%s", LOOP);
+---
+> 		fprintf(fp, "NETPACKET,%s", LOOP);
+7276,7277c7168
+< 		    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 			    IFDELTA(if_ipackets));
+---
+> 		    fprintf(fp, ",%.1f", IFDELTA(if_ipackets));
+7280,7281c7171
+< 		    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 			    IFDELTA(if_opackets));
+---
+> 		    fprintf(fp, ",%.1f", IFDELTA(if_opackets));
+7427,7429c7317
+< 		fprintf(fp,
+< 			show_rrd ? "rrdtool update jfsfile.rrd %s" :
+< 			"JFSFILE,%s", LOOP);
+---
+> 		fprintf(fp, "JFSFILE,%s", LOOP);
+7472,7473c7360
+< 			    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				    fs_size_used);
+---
+> 			    fprintf(fp, ",%.1f", fs_size_used);
+7475c7362
+< 			    fprintf(fp, show_rrd ? ":U" : ",0.0");
+---
+> 			    fprintf(fp, ",0.0");
+7515c7402
+< 			      disk_busy_map_ch[(int) disk_busy]);
+---
+> 			      busy_map_ch[(int) disk_busy]);
+7627a7515,7517
+> 			if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 			    continue;
+> 
+7758,7762c7648,7650
+< 			fprintf(fp,
+< 				show_rrd ?
+< 				"%srrdtool update diskbusy%s.rrd %s" :
+< 				"%sDISKBUSY%s,%s", i == 0 ? "" : "\n",
+< 				dskgrp(i), LOOP);
+---
+> 			fprintf(fp, "%sDISKBUSY%s,%s", i == 0 ? "" : "\n", dskgrp(i), LOOP);
+> 		    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 			continue;
+7766c7654
+< 			fprintf(fp, show_rrd ? ":U" : ",101.00");
+---
+> 			fprintf(fp, ",101.00");
+7768,7769c7656
+< 			fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				DKDELTA(dk_time) / elapsed);
+---
+> 			fprintf(fp, ",%.1f", DKDELTA(dk_time) / elapsed);
+7773,7778c7660,7663
+< 			fprintf(fp,
+< 				show_rrd ?
+< 				"\nrrdtool update diskread%s.rrd %s" :
+< 				"\nDISKREAD%s,%s", dskgrp(i), LOOP);
+< 		    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 			    DKDELTA(dk_rkb) / elapsed);
+---
+> 			fprintf(fp, "\nDISKREAD%s,%s", dskgrp(i), LOOP);
+> 		    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 			continue;
+> 		    fprintf(fp, ",%.1f", DKDELTA(dk_rkb) / elapsed);
+7782,7787c7667,7670
+< 			fprintf(fp,
+< 				show_rrd ?
+< 				"\nrrdtool update diskwrite%s.rrd %s" :
+< 				"\nDISKWRITE%s,%s", dskgrp(i), LOOP);
+< 		    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 			    DKDELTA(dk_wkb) / elapsed);
+---
+> 			fprintf(fp, "\nDISKWRITE%s,%s", dskgrp(i), LOOP);
+> 		    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 			continue;
+> 		    fprintf(fp, ",%.1f", DKDELTA(dk_wkb) / elapsed);
+7791,7794c7674,7676
+< 			fprintf(fp,
+< 				show_rrd ?
+< 				"\nrrdtool update diskxfer%s.rrd %s" :
+< 				"\nDISKXFER%s,%s", dskgrp(i), LOOP);
+---
+> 			fprintf(fp, "\nDISKXFER%s,%s", dskgrp(i), LOOP);
+> 		    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 			continue;
+7796,7797c7678
+< 		    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 			    disk_xfers / elapsed);
+---
+> 		    fprintf(fp, ",%.1f", disk_xfers / elapsed);
+7801,7804c7682,7684
+< 			fprintf(fp,
+< 				show_rrd ?
+< 				"\nrrdtool update diskbsize%s.rrd %s" :
+< 				"\nDISKBSIZE%s,%s", dskgrp(i), LOOP);
+---
+> 			fprintf(fp, "\nDISKBSIZE%s,%s", dskgrp(i), LOOP);
+> 		    if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 			continue;
+7806c7686
+< 		    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+---
+> 		    fprintf(fp, ",%.1f",
+7817a7698,7699
+> 			if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 			    continue;
+7826a7709,7710
+> 			if(!strncmp(p->dk[i].dk_name,"loop",4) && !show_loop_disks) 
+> 			    continue;
+7917,7919c7801
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update dgbusy.rdd %s" :
+< 			    "DGBUSY,%s", LOOP);
+---
+> 		    fprintf(fp, "DGBUSY,%s", LOOP);
+7930,7932c7812
+< 			    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				    (float) (disk_total /
+< 					     dgroup_disks[k]));
+---
+> 			    fprintf(fp, ",%.1f", (float) (disk_total / dgroup_disks[k]));
+7936,7938c7816
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update dgread.rdd %s" :
+< 			    "DGREAD,%s", LOOP);
+---
+> 		    fprintf(fp, "DGREAD,%s", LOOP);
+7951,7952c7829
+< 			    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				    disk_total / elapsed);
+---
+> 			    fprintf(fp, ",%.1f", disk_total / elapsed);
+7956,7958c7833
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update dgwrite.rdd %s" :
+< 			    "DGWRITE,%s", LOOP);
+---
+> 		    fprintf(fp, "DGWRITE,%s", LOOP);
+7971,7972c7846
+< 			    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				    disk_total / elapsed);
+---
+> 			    fprintf(fp, ",%.1f", disk_total / elapsed);
+7976,7978c7850
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update dgbsize.rdd %s" :
+< 			    "DGSIZE,%s", LOOP);
+---
+> 		    fprintf(fp, "DGSIZE,%s", LOOP);
+7999,8000c7871
+< 			    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				    disk_size);
+---
+> 			    fprintf(fp, ",%.1f", disk_size);
+8004,8006c7875
+< 		    fprintf(fp,
+< 			    show_rrd ? "rrdtool update dgxfer.rdd %s" :
+< 			    "DGXFER,%s", LOOP);
+---
+> 		    fprintf(fp, "DGXFER,%s", LOOP);
+8016,8017c7885
+< 			    fprintf(fp, show_rrd ? ":%.1f" : ",%.1f",
+< 				    disk_total / elapsed);
+---
+> 			    fprintf(fp, ",%.1f", disk_total / elapsed);

@@ -1,0 +1,50 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "native",
+      "displayName": "Native build (system cc + ncurses)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install"
+      }
+    },
+    {
+      "name": "native-mainframe",
+      "displayName": "Native build with MAINFRAME",
+      "inherits": "native",
+      "cacheVariables": { "NMON_MAINFRAME": "ON" }
+    },
+    {
+      "name": "native-gpu",
+      "displayName": "Native build with NVIDIA_GPU",
+      "inherits": "native",
+      "cacheVariables": { "NMON_GPU": "ON" }
+    },
+    {
+      "name": "zig-linux",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "${sourceDir}/cmake/zig-toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install"
+      }
+    },
+    { "name": "linux-x64", "inherits": "zig-linux", "cacheVariables": { "ZIG_TARGET": "x86_64-linux-gnu.2.28", "NMON_RUNTIME_ID": "linux-x64" } },
+    { "name": "linux-arm64", "inherits": "zig-linux", "cacheVariables": { "ZIG_TARGET": "aarch64-linux-gnu.2.28", "NMON_RUNTIME_ID": "linux-arm64" } },
+    { "name": "linux-arm", "inherits": "zig-linux", "cacheVariables": { "ZIG_TARGET": "arm-linux-gnueabihf.2.28", "NMON_RUNTIME_ID": "linux-arm" } }
+  ],
+  "buildPresets": [
+    { "name": "native", "configurePreset": "native" },
+    { "name": "native-mainframe", "configurePreset": "native-mainframe" },
+    { "name": "native-gpu", "configurePreset": "native-gpu" },
+    { "name": "linux-x64", "configurePreset": "linux-x64" },
+    { "name": "linux-arm64", "configurePreset": "linux-arm64" },
+    { "name": "linux-arm", "configurePreset": "linux-arm" }
+  ]
+}
