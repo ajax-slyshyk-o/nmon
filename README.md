@@ -43,6 +43,7 @@ at `/usr/lib64/libnvidia-ml.so`.
 | `linux-x64`   | x86_64, glibc >= 2.28      |
 | `linux-arm64` | aarch64, glibc >= 2.28     |
 | `linux-arm`   | armv7 hard-float, glibc >= 2.28 |
+| `linux-arm-min` | same as `linux-arm`, smallest binary (see below) |
 
 ```sh
 cmake --preset linux-arm64
@@ -51,6 +52,12 @@ cmake --build --preset linux-arm64
 
 The binary is `build/<preset>/nmon_<HW>_<preset>_16t`, for example
 `nmon_ARM_linux-arm64_16t`. ncurses is linked statically.
+
+`linux-arm-min` sets `-DNMON_MIN_SIZE=ON`: `-Os`, section GC, stripped, no debug info, and a
+trimmed static ncurses (fewer built-in terminfo fallbacks, no trace/leak code). The result is
+about 250 KB, against about 2.2 MB for `linux-arm`. It still needs terminfo files on the
+device for terminals other than `linux`, `vt100` and `xterm`. `NMON_MIN_SIZE` works with any
+preset.
 
 Zig is looked up in this order: `-DZIG_BIN=<path>` or `$ZIG_BIN` (a zig binary or a
 directory), `~/bin/zig*`, then `PATH`. The newest version found is used.

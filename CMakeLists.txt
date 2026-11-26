@@ -5,6 +5,7 @@ set(NMON_VERSION "16t" CACHE STRING "nmon source version (nmon<VERSION>.c)")
 option(NMON_MAINFRAME "Build with -D MAINFRAME (make mainframe)" OFF)
 option(NMON_GPU "Build with -D NVIDIA_GPU, linking libnvidia-ml (make gpu)" OFF)
 set(NMON_NVML_LIBRARY "/usr/lib64/libnvidia-ml.so" CACHE FILEPATH "NVML library for NMON_GPU")
+option(NMON_MIN_SIZE "Optimize for smallest binary: -Os, gc-sections, strip, minimal ncurses" OFF)
 set(NMON_RUNTIME_ID "" CACHE STRING "Target label used in binary name when cross-compiling, e.g. linux-arm64")
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -73,7 +74,13 @@ set(NCURSES_ROOT "" CACHE PATH "Prebuilt target ncurses prefix (include/, lib/);
 
 add_executable(nmon "${NMON_SOURCE}")
 set_target_properties(nmon PROPERTIES OUTPUT_NAME "${NMON_BINARY}")
-target_compile_options(nmon PRIVATE -g -O2 -Wall)
+if(NMON_MIN_SIZE)
+    set(_size_flags -Os -ffunction-sections -fdata-sections)
+    target_compile_options(nmon PRIVATE ${_size_flags} -Wall)
+    target_link_options(nmon PRIVATE -Wl,--gc-sections -s)
+else()
+    target_compile_options(nmon PRIVATE -g -O2 -Wall)
+endif()
 target_compile_definitions(nmon PRIVATE ${NMON_HW})
 if(NMON_OS AND NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(nmon PRIVATE ${NMON_OS})
@@ -101,6 +108,15 @@ else()
         set(_build "${CMAKE_HOST_SYSTEM_PROCESSOR}-pc-linux-gnu")
         set(_prefix "${CMAKE_BINARY_DIR}/ncurses-install")
         set(_zig "${ZIG_EXECUTABLE}")
+        if(NMON_MIN_SIZE)
+            set(_nc_cflags "CFLAGS=-Os -ffunction-sections -fdata-sections")
+            set(_nc_fallbacks linux,vt100,xterm)
+            set(_nc_extra --disable-leaks --without-trace --disable-echo)
+        else()
+            set(_nc_cflags "CFLAGS=-O2")
+            set(_nc_fallbacks linux,vt100,xterm,xterm-256color,screen,tmux)
+            set(_nc_extra "")
+        endif()
         # zig cc cannot be used as a single CC word in some autoconf checks, so
         # use tiny wrapper scripts.
         set(_wrap "${CMAKE_BINARY_DIR}/zigwrap")
@@ -121,11 +137,11 @@ else()
             URL "${NMON_NCURSES_URL}"
             DOWNLOAD_EXTRACT_TIMESTAMP TRUE
             CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env
-                "CC=${_wrap}/zcc" "AR=${_wrap}/zar" "RANLIB=${_wrap}/zranlib" "BUILD_CC=cc"
+                "CC=${_wrap}/zcc" "AR=${_wrap}/zar" "RANLIB=${_wrap}/zranlib" "BUILD_CC=cc" "${_nc_cflags}"
                 <SOURCE_DIR>/configure --build=${_build} --host=${_host} --with-build-cc=cc "--with-build-cflags=-O2" --prefix=${_prefix}
                 --without-shared --without-debug --without-progs --without-tests
                 --without-cxx --without-cxx-binding --without-ada --without-manpages
-                --disable-database --with-fallbacks=linux,vt100,xterm,xterm-256color,screen,tmux
+                --disable-database --with-fallbacks=${_nc_fallbacks} ${_nc_extra}
                 --with-terminfo-dirs=/etc/terminfo:/lib/terminfo:/usr/share/terminfo
                 --enable-overwrite --disable-stripping --without-gpm --enable-widec=no
             BUILD_COMMAND ${CMAKE_COMMAND} -E env "BUILD_CC=cc" make -j8
